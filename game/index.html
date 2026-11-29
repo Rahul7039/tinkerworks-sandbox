@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tinkerworks — a pocket physics workshop</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #22303c; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #game { display: block; width: min(100vw, 177.78vh); height: min(100vh, 56.25vw); touch-action: none; cursor: crosshair; }
+  .panel { position: fixed; background: rgba(18, 32, 44, 0.86); border: 1px solid #4a6b80; border-radius: 12px; color: #eef6fb; box-shadow: 0 4px 18px rgba(0,0,0,0.35); }
+  #title { top: 12px; left: 12px; padding: 10px 14px; }
+  #title h1 { margin: 0; font-size: 22px; letter-spacing: 1px; color: #ffb02e; }
+  #title p { margin: 2px 0 0; font-size: 12px; color: #b9d2e0; }
+  #score-panel { top: 12px; right: 12px; padding: 10px 14px; min-width: 250px; }
+  #score-panel .score-line { font-size: 18px; font-weight: 700; }
+  #score-panel .score-line span { color: #ffb02e; }
+  .challenge { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; padding: 3px 0; color: #cfe2ec; }
+  .challenge .challenge-state { color: #8fb6c9; font-weight: 700; }
+  .challenge.done { color: #9fe6a8; }
+  .challenge.done .challenge-state { color: #58c96b; }
+  #toolbar { bottom: 12px; left: 50%; transform: translateX(-50%); padding: 8px 10px; display: flex; gap: 14px; align-items: center; max-width: 96vw; }
+  .tool-group { display: flex; gap: 6px; align-items: center; }
+  .tool-group-label { font-size: 10px; letter-spacing: 1px; color: #8fb6c9; text-transform: uppercase; margin-right: 2px; }
+  .tool-btn { display: flex; flex-direction: column; align-items: center; min-width: 58px; padding: 6px 6px 5px; border-radius: 9px; border: 1px solid #4a6b80; background: #24384a; color: #eef6fb; cursor: pointer; font-family: inherit; }
+  .tool-btn:hover { background: #31506a; }
+  .tool-btn.active { background: #ffb02e; border-color: #ffb02e; color: #22303c; }
+  .tool-btn .tool-key { font-size: 10px; font-weight: 700; opacity: 0.75; }
+  .tool-btn .tool-name { font-size: 12.5px; font-weight: 600; }
+  .tool-sep { width: 1px; align-self: stretch; background: #4a6b80; }
+  .mini-btn { padding: 6px 9px; border-radius: 8px; border: 1px solid #4a6b80; background: #24384a; color: #eef6fb; cursor: pointer; font-family: inherit; font-size: 12px; }
+  .mini-btn:hover { background: #31506a; }
+  #toast { position: fixed; top: 84px; left: 50%; transform: translateX(-50%) translateY(-8px); background: #ffb02e; color: #22303c; font-weight: 700; font-size: 16px; padding: 10px 18px; border-radius: 10px; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; box-shadow: 0 4px 18px rgba(0,0,0,0.4); }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #paused { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(18,32,44,0.9); color: #fff; font-size: 28px; font-weight: 800; letter-spacing: 2px; padding: 18px 34px; border-radius: 14px; display: none; pointer-events: none; }
+  #paused.show { display: block; }
+  #help { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(10, 20, 30, 0.6); z-index: 10; }
+  #help.show { display: flex; }
+  #help .card { background: #16283a; color: #eef6fb; border: 1px solid #4a6b80; border-radius: 14px; padding: 22px 26px; max-width: 520px; line-height: 1.55; font-size: 14px; }
+  #help h2 { margin: 0 0 8px; color: #ffb02e; }
+  #help kbd { background: #24384a; border: 1px solid #4a6b80; border-radius: 5px; padding: 1px 6px; font-family: inherit; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #selftest { display: none; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="game" aria-label="Tinkerworks: build with beams, wheels and crates, then break it all"></canvas></div>
+
+<div id="title" class="panel">
+  <h1>TINKERWORKS</h1>
+  <p>A pocket physics workshop — build it, break it, beat it.</p>
+</div>
+
+<div id="score-panel" class="panel">
+  <div class="score-line">Score <span id="score">0</span> · <span id="done-count">0/3</span> challenges</div>
+  <div class="challenge" data-challenge="bridge"><span>🌉 Bridge the Gap — roll the marble across</span><span class="challenge-state">···</span></div>
+  <div class="challenge" data-challenge="tower"><span>🗼 Tower to the Sky — build above the line</span><span class="challenge-state">···</span></div>
+  <div class="challenge" data-challenge="bullseye"><span>🎯 Bullseye Drop — land a crate on the pad</span><span class="challenge-state">···</span></div>
+</div>
+
+<div id="toolbar" class="panel">
+  <div class="tool-group"><span class="tool-group-label">Parts</span><span id="parts" style="display: contents;"></span></div>
+  <div class="tool-sep"></div>
+  <div class="tool-group"><span class="tool-group-label">Tools</span><span id="tools" style="display: contents;"></span></div>
+  <div class="tool-sep"></div>
+  <div class="tool-group">
+    <button class="mini-btn" id="btn-pause" title="Pause (Space)">⏸ Pause</button>
+    <button class="mini-btn" id="btn-clear" title="Clear the workshop (C)">🧹 Clear</button>
+    <button class="mini-btn" id="btn-mute" title="Mute (M)">🔊 Sound</button>
+    <button class="mini-btn" id="btn-help" title="How to play (H)">❓ Help</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="paused">PAUSED</div>
+
+<div id="help">
+  <div class="card">
+    <h2>How to play Tinkerworks</h2>
+    <p><b>Build:</b> pick a part below (keys <kbd>1</kbd>–<kbd>7</kbd>), click to place it. <kbd>R</kbd> rotates. Parts snap to a grid.</p>
+    <p><b>Weld</b> (<kbd>W</kbd>): click near two parts to pin them together. Welded joints strain under load — watch them turn red, then snap.</p>
+    <p><b>Grab</b> (<kbd>G</kbd>): drag parts around. <b>Bomb</b> (<kbd>B</kbd>): blast a hole in your build. <b>Wind</b> (<kbd>F</kbd>): hold and drag to blow a gust. <b>Delete</b> (<kbd>X</kbd>): click a part to remove it.</p>
+    <p><b>Challenges:</b> bridge the chasm and roll the marble across, stack a tower above the dashed sky line, and drop a crate on the golden target pad. Each is worth 100 points.</p>
+    <p><kbd>Space</kbd> pauses · <kbd>C</kbd> clears the workshop · <kbd>M</kbd> mutes sound.</p>
+    <p><button class="mini-btn" id="help-close">Got it — build something</button></p>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<div id="selftest"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
